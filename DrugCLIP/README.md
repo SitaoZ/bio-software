@@ -24,3 +24,8 @@ pip install -U scikit-learn
 cd /data/zhusitao/project/01.AI/05.DrugClip/DrugCLIP-main
 sh test.sh
 ```
+
+```
+# 模型和测试数据下载
+https://drive.google.com/drive/folders/1zW1MGpgunynFxTKXC2Q4RgWxZmg6CInV
+```
