@@ -862,3 +862,238 @@ color yellow, organic
 select pocket, byres (polymer.protein within 5 of organic)
 show sticks, pocket
 ```
+
+### PDB结构中配体显示
+可以使用PDB [3QNT](https://www.rcsb.org/structure/3QNT)结构为例：
+
+```bash
+# 显示非蛋白分子
+hide everything
+show cartoon, polymer.protein
+color gray80, polymer.protein
+
+select ligands, organic
+show sticks, ligands
+color atomic, ligands
+
+select ions, inorganic
+show spheres, ions
+
+hide everything, solvent
+```
+- 命令含义
+```bash
+选择器	含义
+polymer.protein	蛋白质
+polymer.nucleic	DNA 和 RNA
+organic	非聚合物有机分子
+inorganic	非聚合物无机组分，如金属离子
+solvent	水等溶剂分子
+hetatm	PDB 中以 HETATM 记录的原子
+not polymer	所有非聚合物组分
+resn ATP	指定残基名称为 ATP 的分子
+```
+
+```bash
+# 查看包含哪些其他分子
+stored.ligands = set()
+
+iterate (not polymer and not solvent), stored.ligands.add((resn, chain, resi))
+
+print(sorted(stored.ligands))
+```
+
+- 常见小分子
+```bash
+PDB CCD ID	分子名称	分子式
+ATP	Adenosine triphosphate（三磷酸腺苷）	C₁₀H₁₆N₅O₁₃P₃
+MG	Magnesium ion（镁离子）	Mg²⁺
+GOL	Glycerol（甘油）	C₃H₈O₃
+ZN	Zinc ion（锌离子）	Zn²⁺
+ADP	Adenosine diphosphate（二磷酸腺苷）	C₁₀H₁₅N₅O₁₀P₂
+HOH	Water（水）	H₂O
+SO4	Sulfate（硫酸根）	SO₄²⁻
+NAG	N-acetylglucosamine（N-乙酰葡萄糖胺）	C₈H₁₅NO₆
+HEM	Heme（血红素）	C₃₄H₃₂FeN₄O₄
+EDO	Ethylene glycol（乙二醇）	C₂H₆O₂
+```
+
+
+- 输出配体名称
+```bash
+# ligand_info.py
+
+from pymol import cmd
+import urllib.request
+import json
+import csv
+
+
+def ligand_info(selection="all", output="ligand_info.csv"):
+
+    residues = set()
+
+    cmd.iterate(
+        f"({selection}) and not polymer and not solvent",
+        "residues.add((model, resn, chain, resi))",
+        space={"residues": residues}
+    )
+
+    if not residues:
+        print("No non-polymer components found.")
+        return
+
+    cache = {}
+    results = []
+
+    for model, resn, chain, resi in sorted(residues):
+
+        if resn not in cache:
+
+            url = (
+                "https://data.rcsb.org/rest/v1/core/"
+                f"chemcomp/{resn}"
+            )
+
+            try:
+                with urllib.request.urlopen(
+                    url, timeout=15
+                ) as response:
+                    data = json.load(response)
+
+                chem = data.get("chem_comp", {})
+                desc = data.get(
+                    "rcsb_chem_comp_descriptor", {}
+                )
+
+                cache[resn] = {
+                    "Name": chem.get("name", ""),
+                    "Formula": chem.get("formula", ""),
+                    "Molecular_weight": chem.get(
+                        "formula_weight", ""
+                    ),
+                    "SMILES": desc.get("SMILES", ""),
+                    "InChIKey": desc.get("InChIKey", "")
+                }
+
+            except Exception as e:
+
+                print(f"Failed to query {resn}: {e}")
+
+                cache[resn] = {
+                    "Name": "",
+                    "Formula": "",
+                    "Molecular_weight": "",
+                    "SMILES": "",
+                    "InChIKey": ""
+                }
+
+        record = {
+            "Object": model,
+            "CCD_ID": resn,
+            "Chain": chain,
+            "Residue": resi,
+            **cache[resn],
+            "URL": f"https://www.rcsb.org/ligand/{resn}"
+        }
+
+        results.append(record)
+
+        print("-" * 60)
+        print(f"Object:  {model}")
+        print(f"CCD ID:  {resn}")
+        print(f"Chain:   {chain}")
+        print(f"Residue: {resi}")
+        print(f"Name:    {record['Name']}")
+        print(f"Formula: {record['Formula']}")
+        print(f"MW:      {record['Molecular_weight']}")
+        print(f"SMILES:  {record['SMILES']}")
+
+    with open(
+        output, "w", newline="", encoding="utf-8-sig"
+    ) as f:
+
+        writer = csv.DictWriter(
+            f, fieldnames=list(results[0].keys())
+        )
+
+        writer.writeheader()
+        writer.writerows(results)
+
+    print(f"\nResults saved to: {output}")
+
+
+cmd.extend("ligand_info", ligand_info)
+```
+
+```bash
+# 在pymol中导入函数
+run ligand_info.py
+# 查看所有的结构
+ligand_info
+# 查看指定的结构
+ligand_info 6VZU
+
+# 指定输出CSV文件
+ligand_info all, ligands.csv
+```
+
+- 聚焦小分析
+```bash
+
+hide everything
+
+# 蛋白质结构
+show cartoon, polymer.protein
+color gray80, polymer.protein
+set cartoon_transparency, 0.2
+
+# 选择两个NAG分子
+select NAG1, resn NAG and chain A and resi 1
+select NAG2, resn NAG and chain A and resi 2
+select NAG_all, NAG1 or NAG2
+
+# 显示小分子
+show sticks, NAG_all
+color yellow, NAG1
+color cyan, NAG2
+
+# 氧原子和氮原子着色
+color red, NAG_all and elem O
+color blue, NAG_all and elem N
+
+# 标记小分子
+label (NAG1 and name C1), "NAG-1 (C8H15NO6)"
+label (NAG2 and name C1), "NAG-2 (C8H15NO6)"
+
+# 设置标签样式
+set label_size, 20
+set label_color, black
+set label_outline_color, white
+set label_position, (1.5, 1.5, 1.5)
+
+# 设置显示效果
+set stick_radius, 0.2
+set orthoscopic, on
+bg_color white
+
+# 聚焦小分子
+zoom NAG_all, 10
+
+deselect
+
+``
+
+- 判断 NAG 是否属于蛋白质糖基化修饰
+这一点值得特别关注。 PDB 中的 NAG 不一定是游离的小分子配体，也可能是蛋白质 N-连接糖基化修饰的一部分。
+可以通过以下命令查看 NAG 是否靠近天冬酰胺（ASN）的侧链氮原子 ND2：
+```bash
+select glyco_asn, byres ((polymer.protein and resn ASN and name ND2) within 2.0 of (NAG_all and name C1))
+
+show sticks, glyco_asn
+color green, glyco_asn
+
+label (glyco_asn and name CA), "%s%s" % (resn, resi)
+
+distance glyco_bond, (glyco_asn and name ND2), (NAG_all and name C1), 2.0
+```
