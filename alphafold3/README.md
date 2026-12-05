@@ -211,3 +211,19 @@ CUDA 和 NVIDIA 驱动
 磁盘空间：数据库（627GB）、模型（1.1GB）和 Conda 环境（6.7GB）需要大量磁盘空间。请确保您至少有 700GB 的可用空间。为了获得最佳性能，建议使用 1TB 的专用 NVMe 硬盘。
 更新和支持：请定期检查 AlphaFold 3 官方代码库，了解更新情况以及依赖项的潜在变更。
 
+
+## 2. AlphaFold JSON 输入文件
+[参考](https://github.com/google-deepmind/alphafold3/blob/main/docs/input.md)
+
+- Versions
+JSON文件的不同版本，对应不同的信息配置
+
+```
+Version	新增功能	对应字段
+1	初始 JSON 格式，支持蛋白质、DNA、RNA、小分子、共价键等	sequences、userCCD、bondedAtomPairs
+2	支持从外部文件读取 MSA 和蛋白质结构模板	unpairedMsaPath、pairedMsaPath、mmcifPath
+3	支持从外部文件读取自定义化学组分	userCCDPath
+4	支持为蛋白质、DNA、RNA、小分子添加文字描述	description
+```
+
+
